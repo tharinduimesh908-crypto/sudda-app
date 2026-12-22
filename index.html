@@ -711,8 +711,6 @@
       box.appendChild(botDiv);
       box.scrollTop = box.scrollHeight;
 
-      let fullReply = '';
-
       try {
         const url = 'https://imesh.tharinduimesh1014.workers.dev';
 
@@ -727,44 +725,14 @@
           })
         });
 
-        if (!res.ok || !res.body) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          throw new Error(data?.error?.message || `HTTP ${res.status}`);
         }
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let firstChunk = true;
+        const fullReply = data?.reply || data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || 'ප්‍රතිචාරයක් නැත.';
 
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            if (!line.startsWith('data: ')) continue;
-            const jsonStr = line.slice(6).trim();
-            if (!jsonStr || jsonStr === '[DONE]') continue;
-            try {
-              const chunk = JSON.parse(jsonStr);
-              const piece = chunk?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-              if (piece) {
-                if (firstChunk) {
-                  txtEl.textContent = '';
-                  firstChunk = false;
-                }
-                fullReply += piece;
-                txtEl.textContent = fullReply;
-                box.scrollTop = box.scrollHeight;
-              }
-            } catch {}
-          }
-        }
-
-        if (!fullReply) fullReply = 'ප්‍රතිචාරයක් නැත.';
         txtEl.textContent = fullReply;
         chat.messages.push({ role: 'bot', text: fullReply });
         saveState();
