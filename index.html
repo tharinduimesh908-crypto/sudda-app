@@ -726,45 +726,31 @@
         });
 
         const data = await res.json().catch(() => ({}));
+if (!res.ok || !res.body) {
+  const errData = await res.json().catch(() => ({}));
+  throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+}
 
-        if (!res.ok) {
-          throw new Error(data?.error?.message || `HTTP ${res.status}`);
-        }
+const data = await res.json();
+console.log(data);
 
-        const fullReply = data?.reply || data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || 'ප්‍රතිචාරයක් නැත.';
+const fullReply =
+  data?.candidates?.[0]?.content?.parts
+    ?.map((p) => p.text)
+    .filter(Boolean)
+    .join('') || 'ප්‍රතිචාරයක් නැත.';
 
-        txtEl.textContent = fullReply;
-        chat.messages.push({ role: 'bot', text: fullReply });
-        saveState();
-        renderChat();
-        if (voiceReplyPending) {
-          voiceReplyPending = false;
-          speak(fullReply);
-        }
-      } catch (e) {
-        const errMsg = e.name === 'AbortError' ? 'නතර කළා.' : ('දෝෂයක්: ' + (e.message || e));
-        txtEl.textContent = errMsg;
-        chat.messages.push({ role: 'bot', text: errMsg });
-        saveState();
-        renderChat();
-        voiceReplyPending = false;
-      } finally {
-        document.getElementById('stopBtn').classList.remove('show');
-        setStatus('සූදානම්');
-      }
-    }
+txtEl.textContent = fullReply;
+box.scrollTop = box.scrollHeight;
+chat.messages.push({ role: 'bot', text: fullReply });
+saveState();
+renderChat();
 
-    function toggleVoiceSession() {
-      if (isListening && recognition) {
-        try { recognition.stop(); } catch {}
-        return;
-      }
-      startListening(true);
-    }
+if (voiceReplyPending) {
+  voiceReplyPending = false;
+  speak(fullReply);
+}
 
-    async function ensureMicPermission() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
-      try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         stream.getTracks().forEach(t => t.stop());
         return true;
