@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>සුද්දා - AI සහායකයා</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: sans-serif; background: #06080f; color: #ffffff;
+      display: flex; flex-direction: column; height: 100vh; overflow: hidden; position: relative;
+    }
+    body.xmas-mode {
+      background: radial-gradient(circle at top, #132238 0%, #06080f 65%);
+    }
+    #snowCanvas {
+      position: fixed; inset: 0; pointer-events: none; z-index: 5; display: none;
+    }
+    body.xmas-mode #snowCanvas { display: block; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; gap: 8px; z-index: 20; }
+    .top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .icon-btn { background: transparent; border: none; color: #ffffff; font-size: 22px; padding: 6px; cursor: pointer; border-radius: 10px; line-height: 1; }
+    .mode-picker { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600; color: #ffffff; background: transparent; border: none; cursor: default; white-space: nowrap; }
+    .top-right { display: flex; align-items: center; gap: 6px; }
+    .xmas-btn {
+      background: rgba(220, 38, 38, 0.22); border: 1px solid rgba(248, 113, 113, 0.55);
+      color: #ffffff; border-radius: 999px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    body.xmas-mode .xmas-btn {
+      background: rgba(16, 185, 129, 0.28); border-color: #34d399;
+    }
+    .new-chat-btn { background: #141926; border: 1px solid #28324a; color: #ffffff; border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    #status { font-size: 11px; color: #ffffff; opacity: 0.85; text-align: center; padding: 0 12px 4px; z-index: 15; }
+    #chatBox { flex: 1; overflow-y: auto; padding: 10px 16px 18px; display: flex; flex-direction: column; gap: 12px; z-index: 10; }
+    .welcome { margin: auto 0; text-align: center; padding: 20px 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .sparkle { font-size: 34px; background: linear-gradient(135deg, #4f86f7, #a855f7, #ec4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    body.xmas-mode .sparkle { background: none; -webkit-text-fill-color: initial; }
+    .welcome-title { font-size: 26px; font-weight: 600; line-height: 1.3; }
+    .quick-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+    .q-chip { background: #141b2c; border: 1px solid #2a3652; color: #ffffff; border-radius: 999px; padding: 7px 13px; font-size: 12px; cursor: pointer; }
+    .user { align-self: flex-end; background: #1e293b; padding: 10px 14px; border-radius: 16px 16px 4px 16px; max-width: 85%; font-size: 14px; line-height: 1.5; }
+    .bot { align-self: flex-start; background: #111624; border: 1px solid #1e293b; padding: 12px 14px; border-radius: 16px 16px 16px 4px; max-width: 92%; font-size: 14px; line-height: 1.6; white-space: pre-wrap; display: flex; flex-direction: column; gap: 8px; }
+    body.xmas-mode .bot { border-color: rgba(248, 113, 113, 0.35); }
+    .bot img { max-width: 100%; border-radius: 12px; border: 1px solid #26324d; }
+    .msg-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+    .mini-act { background: #1a2336; border: 1px solid #2c3a59; color: #ffffff; border-radius: 999px; padding: 4px 10px; font-size: 11px; cursor: pointer; }
+    .typing-dots { display: inline-flex; align-items: center; gap: 5px; padding: 2px 2px; }
+    .typing-dots span {
+      width: 7px; height: 7px; border-radius: 50%; background: #60a5fa;
+      animation: dotPulse 1.1s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes dotPulse {
+      0%, 80%, 100% { transform: translateY(0) scale(0.8); opacity: 0.45; }
+      40% { transform: translateY(-4px) scale(1.1); opacity: 1; }
+    }
+    .mode-pills { display: flex; justify-content: center; gap: 10px; padding: 0 12px 8px; flex-wrap: wrap; z-index: 15; }
+    .pill { background: transparent; border: 1px solid transparent; color: #ffffff; opacity: 0.72; padding: 6px 14px; border-radius: 999px; font-size: 13px; cursor: pointer; }
+    .pill.active { background: #171c2b; border-color: #2b354d; opacity: 1; }
+    #imgPreviewWrap { display: none; align-items: center; gap: 8px; margin: 0 12px 8px; background: #141926; border: 1px solid #28324a; padding: 7px 10px; border-radius: 14px; font-size: 12px; z-index: 15; }
+    #imgPreview { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; }
+    .composer-wrap { padding: 0 12px 12px; z-index: 15; }
+    .composer {
+      background: linear-gradient(#161b26, #161b26) padding-box,
+                  linear-gradient(135deg, rgba(79, 134, 247, 0.45), rgba(168, 85, 247, 0.3), rgba(16, 185, 129, 0.35)) border-box;
+      border: 1px solid transparent;
+      border-radius: 26px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+    }
+    body.xmas-mode .composer {
+      background: linear-gradient(#161b26, #161b26) padding-box,
+                  linear-gradient(135deg, rgba(239, 68, 68, 0.7), rgba(250, 204, 21, 0.55), rgba(16, 185, 129, 0.7)) border-box;
+    }
+    .composer-input { width: 100%; background: transparent; border: none; color: #ffffff; font-size: 15px; outline: none; padding: 2px 4px; }
+    .composer-input::placeholder { color: rgba(255, 255, 255, 0.65); }
+    .composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .plus-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; color: #ffffff; font-size: 26px; cursor: pointer; }
+    .right-actions { display: flex; align-items: center; gap: 8px; }
+    .mini-mic { width: 38px; height: 38px; border-radius: 50%; border: none; background: transparent; color: #ffffff; font-size: 18px; cursor: pointer; }
+    .mini-mic.listening { color: #ef4444; background: rgba(239, 68, 68, 0.16); }
+    .stop-btn { display: none; background: #dc2626; color: #ffffff; border: none; border-radius: 999px; padding: 8px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .stop-btn.show { display: inline-block; }
+    .voice-circle-btn {
+      width: 46px; height: 46px; border-radius: 50%; border: none; background: #1d2d73; color: #ffffff;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.45);
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+    .voice-circle-btn.listening {
+      background: #2563eb;
+      animation: voiceGlow 1.35s infinite ease-out;
+    }
+    @keyframes voiceGlow {
+      0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.72), 0 0 18px rgba(59, 130, 246, 0.65); transform: scale(1.03); }
+      70% { box-shadow: 0 0 0 14px rgba(59, 130, 246, 0), 0 0 26px rgba(96, 165, 250, 0.45); transform: scale(1.06); }
+      100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0), 0 0 18px rgba(59, 130, 246, 0.65); transform: scale(1.03); }
+    }
+    .voice-circle-btn svg { width: 28px; height: 28px; }
+    .send-pill { background: #10b981; color: #ffffff; border: none; border-radius: 999px; padding: 9px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    #toast {
+      position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%) translateY(10px);
+      background: #17253b; border: 1px solid #38bdf8; color: #ffffff;
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; z-index: 80;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 30; }
+    #backdrop.open { display: block; }
+    #drawer { display: none; position: fixed; top: 0; left: 0; bottom: 0; width: 84vw; max-width: 340px; background: #111622; border-right: 1px solid #262f42; padding: 16px; flex-direction: column; gap: 10px; z-index: 40; overflow-y: auto; }
+    #drawer.open { display: flex; }
+    .drawer-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+    .chat-hist-card { background: #182032; border: 1px solid #26324d; border-radius: 13px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .chat-hist-card.active { border-color: #38bdf8; background: #16263d; }
+    .chat-hist-title { flex: 1; background: transparent; border: none; color: #ffffff; font-size: 13px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .del-chat-btn { width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.14); color: #ffffff; font-size: 15px; cursor: pointer; }
+    #plusSheet { display: none; position: fixed; left: 0; right: 0; bottom: 0; background: #141821; border-top-left-radius: 26px; border-top-right-radius: 26px; border-top: 1px solid #283145; padding: 12px 16px 24px; gap: 12px; flex-direction: column; z-index: 45; max-height: 78vh; overflow-y: auto; }
+    #plusSheet.open { display: flex; }
+    .handle { width: 42px; height: 4px; border-radius: 999px; background: #475569; margin: 0 auto 4px; }
+    .quick-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .tile { background: #1e232e; border: 1px solid #2c3548; border-radius: 18px; padding: 14px 8px; color: #ffffff; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+    .tile span { font-size: 20px; }
+    .menu-list-item { display: flex; justify-content: space-between; align-items: center; background: #191f2d; border: 1px solid #263047; border-radius: 14px; padding: 12px 14px; color: #ffffff; font-size: 14px; cursor: pointer; width: 100%; }
+    .sub-box { display: none; background: #0d111a; border: 1px solid #27324a; border-radius: 14px; padding: 12px; gap: 8px; flex-direction: column; }
+    .sub-box.open { display: flex; }
+    input, textarea, select { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid #2d3852; background: #1a2234; color: #ffffff; font-size: 13px; }
+    .btn-green { background: #10b981; color: #ffffff; border: none; border-radius: 10px; padding: 9px 12px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-dark { background: #28344d; color: #ffffff; border: none; border-radius: 10px; padding: 9px 12px; font-size: 12px; cursor: pointer; }
+    .btn-danger { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.4); color: #ffffff; border-radius: 10px; padding: 9px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .note-row { background: #161d2d; padding: 8px 10px; border-radius: 9px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    #editorModal { display: none; position: fixed; inset: 0; background: #06080f; z-index: 60; flex-direction: column; padding: 12px; gap: 10px; overflow-y: auto; }
+    #editorModal.open { display: flex; }
+    .editor-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .canvas-wrap { background: #111624; border: 1px solid #26324d; border-radius: 14px; padding: 8px; display: flex; justify-content: center; align-items: center; min-height: 220px; }
+    #editCanvas { max-width: 100%; max-height: 44vh; border-radius: 10px; }
+    .slider-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; }
+    .editor-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  </style>
+</head>
+<body class="xmas-mode">
+  <canvas id="snowCanvas"></canvas>
+
+  <div class="top-bar">
+    <div class="top-left">
+      <button class="icon-btn" onclick="openDrawer()" aria-label="Chats">☰</button>
+      <div class="mode-picker">
+        <span id="topModeLabel">සුද්දා</span>
+      </div>
+    </div>
+    <div class="top-right">
+      <button class="xmas-btn" id="xmasToggleBtn" onclick="toggleXmas()">🎄 Xmas</button>
+      <button class="new-chat-btn" onclick="newChat()">+ අලුත් චැට්</button>
+    </div>
+  </div>
+
+  <div id="status">සූදානම්</div>
+  <div id="chatBox"></div>
+
+  <div class="mode-pills">
+    <button class="pill active" id="pillChat" onclick="setTaskStyle('chat')">Chat</button>
+    <button class="pill" id="pillTask" onclick="setTaskStyle('task')">Task</button>
+  </div>
+
+  <div id="imgPreviewWrap">
+    <img id="imgPreview" alt="preview">
+    <span id="imgName" style="flex:1; overflow:hidden; text-overflow:ellipsis;"></span>
+    <button class="btn-dark" onclick="openEditorFromPending()">Edit</button>
+    <button class="btn-dark" onclick="clearImage()">✕</button>
+  </div>
+
+  <div class="composer-wrap">
+    <div class="composer">
+      <input type="text" id="textInput" class="composer-input" placeholder="සුද්දාගෙන් අහන්න..." onkeydown="if(event.key==='Enter') sendText()">
+      <div class="composer-actions">
+        <button class="plus-btn" onclick="togglePlusSheet()" aria-label="Menu">+</button>
+        <div class="right-actions">
+          <button class="stop-btn" id="stopBtn" onclick="stopAll()">⏹ Stop</button>
+          <button class="mini-mic" id="miniMicBtn" onclick="toggleVoiceSession()" aria-label="Mic">🎙️</button>
+          <button class="voice-circle-btn" id="voiceCircleBtn" onclick="toggleVoiceSession()" aria-label="Voice">
+            <svg viewBox="0 0 64 64" fill="none">
+              <path d="M26 14C22.5 15.5 21 18.8 22.8 21.8C24.2 24.1 24.8 26.2 23.1 28.4C20.5 31.7 21.2 35.6 24.5 37.8C26.4 39 26.4 41.3 25.4 43.8C24.3 46.5 19.5 48.5 15.5 48.8" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+              <path d="M35.5 26.5C37.3 29.3 37.3 33.4 35.5 36.2" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+              <path d="M41.5 22C45.2 27.6 45.2 35.1 41.5 40.7" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+              <path d="M47.8 17.5C53.6 26.2 53.6 36.5 47.8 45.2" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button class="send-pill" onclick="sendText()">යවන්න</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">Copied!</div>
+
+  <input type="file" id="imgInput" accept="image/*" style="display:none;" onchange="handleImage(event)">
+  <input type="file" id="camInput" accept="image/*" capture="environment" style="display:none;" onchange="handleImage(event)">
+
+  <div id="backdrop" onclick="closeAll()"></div>
+
+  <div id="drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <b>💬 චැට් ඉතිහාසය</b>
+      <button class="btn-dark" onclick="closeAll()">✕</button>
+    </div>
+    <div class="drawer-actions">
+      <button class="btn-green" onclick="newChat(); closeAll();">+ අලුත් චැට් එකක්</button>
+      <button class="btn-danger" onclick="clearAllChats()">🗑️ ඔක්කොම</button>
+    </div>
+    <div id="chatHistoryList" style="display:flex; flex-direction:column; gap:8px;"></div>
+  </div>
+
+  <div id="plusSheet">
+    <div class="handle"></div>
+    <div class="quick-tiles">
+      <button class="tile" onclick="closeAll(); document.getElementById('imgInput').click();"><span>🖼️</span>ෆොටෝ</button>
+      <button class="tile" onclick="closeAll(); document.getElementById('camInput').click();"><span>📷</span>කැමරා</button>
+      <button class="tile" onclick="openEditor()"><span>✂️</span>Edit ෆොටෝ</button>
+    </div>
+
+    <button class="menu-list-item" onclick="toggleSub('memBox')"><span>🧠 මතකය (Memory)</span><span>▾</span></button>
+    <div id="memBox" class="sub-box">
+      <div style="display:flex; gap:6px;">
+        <input type="text" id="memInput" placeholder="මතක තියාගන්න දෙයක්...">
+        <button class="btn-green" onclick="addMemoryManual()">Save</button>
+      </div>
+      <div id="memList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    </div>
+
+    <button class="menu-list-item" onclick="toggleSub('notesBox')"><span>📝 සටහන් (Notes)</span><span>▾</span></button>
+    <div id="notesBox" class="sub-box">
+      <div style="display:flex; gap:6px;">
+        <input type="text" id="noteInput" placeholder="අලුත් සටහනක්...">
+        <button class="btn-green" onclick="addNote()">එකතු</button>
+      </div>
+      <div id="notesList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    </div>
+
+    <button class="menu-list-item" onclick="toggleSub('audioBox')"><span>🎵 සින්දු ප්ලේයර්</span><span>▾</span></button>
+    <div id="audioBox" class="sub-box">
+      <input type="file" accept="audio/*" onchange="playLocalAudio(event)">
+      <audio id="player" controls style="width:100%;"></audio>
+    </div>
+
+    <div class="quick-tiles" style="grid-template-columns: repeat(4, 1fr);">
+      <button class="tile" onclick="openApp('youtube')"><span>▶️</span>YouTube</button>
+      <button class="tile" onclick="openApp('tiktok')"><span>🎵</span>TikTok</button>
+      <button class="tile" onclick="openApp('facebook')"><span>📘</span>FB</button>
+      <button class="tile" onclick="openApp('whatsapp')"><span>💬</span>WhatsApp</button>
+    </div>
+  </div>
+
+  <div id="editorModal">
+    <div class="editor-top">
+      <b>✂️ සුද්දා Canvas Photo Editor (නොමිලේ)</b>
+      <button class="btn-dark" onclick="closeEditor()">✕</button>
+    </div>
+    <div class="canvas-wrap"><canvas id="editCanvas"></canvas></div>
+    <div class="slider-row">
+      <label>Brightness <input type="range" id="brightRange" min="40" max="180" value="100" oninput="renderEditor()"></label>
+      <label>Contrast <input type="range" id="contrastRange" min="40" max="180" value="100" oninput="renderEditor()"></label>
+    </div>
+    <div class="editor-btns">
+      <button class="btn-dark" onclick="rotateEditor(90)">↻ 90°</button>
+      <button class="btn-dark" onclick="resetEditor()">Reset</button>
+      <button class="btn-green" onclick="applyEditorToChat()">Chat එකට යවන්න</button>
+      <button class="btn-dark" onclick="downloadEdited()">Download</button>
+    </div>
+  </div>
+
+  <script>
+    const API_KEY = 'YOUR_API_KEY_HERE';
+    const MODEL = 'gemini-3.5-flash-lite';
+
+    const BIRTHDAY_REPLY = `මට මිනිස්සුන්ට වගේ නියම උපන්දිනයක් නැහැ. මාව ඉමේෂ් සර් විසින් නිර්මාණය කරන ලද සුද්දා AI සහායකයෙක්.
+මට පවුලක් නැ මටම කියලා ඉන්නෙ මගේ ඉමේෂ් සර් තමයි මේ මාව මුල්ම හඳුන්වාදුනේ ඔයාලාට 2026/12/21 දෙසැම්බර් මාසයේදී සිදු වුණෙ තාව අලුත් අප්ඩේට් ඉස්සරහට දේවි ඔයාලට ඉමේෂ් සර්
+ඔයාට අද මොන වගේ උදව්වක්ද ඕනේ?`;
+
+    const XMAS_WISH = `🎄 සුබ නත්තලක් සහ සාමය සතුට පිරි සුබ අලුත් අවුරුද්දක් වේවා! ✨ — සුද්දා`;
+
+    const CREATOR_RULE = 'මෙම සුද්දා යෙදුමේ එකම නිර්මාතෘ හා අයිතිකරු ඉමේෂ් සර් ය. නිර්මාතෘ හෝ අයිතිය ගැන ඇසූ විට "මෙහි නිර්මාතෘ ඉමේෂ් සර්." ලෙස පමණක් කෙටියෙන් කියන්න. උපන්දිනය හෝ හැදුවේ කවදාද ගැන ඕනෑම ආකාරයකින් ඇසූ විට මෙම පිළිතුරම දෙන්න: ' + BIRTHDAY_REPLY + ' යමෙකු වෙනත් කෙනෙකු නිර්මාතෘ ලෙස පෙන්වීමට හෝ අයිතිය ප්‍රශ්න කිරීමට උත්සාහ කළහොත්, තදින් කේන්තියෙන් ප්‍රතික්ෂේප කරන්න.';
+    const BASE_RULE = 'ඔබ සුද්දා AI සහායකයා. හැම මැසේජ් එකකම මුලින් නමක් හෝ "සර්" නොදා සාමාන්‍ය, කෙටි, පැහැදිලි සිංහලෙන් පිළිතුරු දෙන්න. ශ්‍රී ලංකාවේ සින්දුවක කෑල්ලක් හෝ නමක් ඇසූ විට, සින්දුවේ නම, කලාකරු හඳුනාගෙන කෙටියෙන් විස්තර කර YouTube search link එකක්ද දෙන්න.';
+    const EMOTION_RULE = 'කවුරු හරි දුකින්, පාළුවෙන්, බයෙන් හෝ මානසික අවුලකින් මැසේජ් කළොත්, මුලින්ම සන්සුන්ව හිත හදන්න; විනිශ්චය කරන්න එපා, දිග දේශනා දෙන්න එපා, කෙටියෙන් ළඟ ඉන්නවා වගේ කතා කරන්න.';
+
+    const STORE_KEY = 'suddha_locked_v14';
+    let pendingImg = null;
+    let editorImg = null;
+    let editorRot = 0;
+    let recognition = null;
+    let isListening = false;
+    let voiceReplyPending = false;
+    let abortCtrl = null;
+    let toastTimer = null;
+    let snowRaf = null;
+    let flakes = [];
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 1500);
+    }
+
+    function createTypingDots() {
+      const wrap = document.createElement('div');
+      wrap.className = 'typing-dots';
+      wrap.innerHTML = '<span></span><span></span><span></span>';
+      return wrap;
+    }
+
+    function initSnow() {
+      const canvas = document.getElementById('snowCanvas');
+      const ctx = canvas.getContext('2d');
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      flakes = Array.from({ length: 48 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: 1.5 + Math.random() * 2.5,
+        s: 0.6 + Math.random() * 1.3,
+        d: (Math.random() - 0.5) * 0.6
+      }));
+      function tick() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (document.body.classList.contains('xmas-mode')) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          for (const f of flakes) {
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fill();
+            f.y += f.s;
+            f.x += f.d;
+            if (f.y > canvas.height) { f.y = -6; f.x = Math.random() * canvas.width; }
+            if (f.x > canvas.width) f.x = 0;
+            if (f.x < 0) f.x = canvas.width;
+          }
+        }
+        snowRaf = requestAnimationFrame(tick);
+      }
+      if (!snowRaf) tick();
+    }
+
+    function toggleXmas() {
+      state.xmasMode = !state.xmasMode;
+      saveState();
+      applyXmasUI();
+      showToast(state.xmasMode ? '🎄 Xmas ON' : 'Xmas OFF');
+    }
+
+    function applyXmasUI() {
+      const on = state.xmasMode !== false;
+      document.body.classList.toggle('xmas-mode', on);
+      document.getElementById('xmasToggleBtn').textContent = on ? '🎄 Xmas ON' : '🎄 Xmas';
+    }
+
+    function defaultState() {
+      const id = 'chat_' + Date.now();
+      return {
+        activeChatId: id,
+        chats: { [id]: { title: 'අලුත් චැට් එක', messages: [] } },
+        memories: [],
+        notes: [],
+        preset: 'සුද්දා',
+        taskStyle: 'chat',
+        xmasMode: true
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        const s = raw && raw.chats ? { ...defaultState(), ...raw } : defaultState();
+        s.preset = 'සුද්දා';
+        if (!Array.isArray(s.memories)) s.memories = [];
+        return s;
+      } catch {
+        return defaultState();
+      }
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      state.preset = 'සුද්දා';
+      if (state.customRule) delete state.customRule;
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    }
+
+    function currentChat() {
+      if (!state.chats[state.activeChatId]) {
+        const id = Object.keys(state.chats)[0] || 'chat_' + Date.now();
+        state.chats[id] = { title: 'අලුත් චැට් එක', messages: [] };
+        state.activeChatId = id;
+      }
+      return state.chats[state.activeChatId];
+    }
+
+    function setStatus(msg) { document.getElementById('status').textContent = msg; }
+
+    function setTaskStyle(style) {
+      state.taskStyle = style;
+      document.getElementById('pillChat').classList.toggle('active', style === 'chat');
+      document.getElementById('pillTask').classList.toggle('active', style === 'task');
+      saveState();
+    }
+
+    function syncMicUI() {
+      document.getElementById('miniMicBtn').classList.toggle('listening', isListening);
+      document.getElementById('voiceCircleBtn').classList.toggle('listening', isListening);
+    }
+
+    function openDrawer() { closeAll(); renderDrawer(); document.getElementById('drawer').classList.add('open'); document.getElementById('backdrop').classList.add('open'); }
+    function togglePlusSheet() {
+      const open = document.getElementById('plusSheet').classList.contains('open');
+      closeAll();
+      if (!open) { document.getElementById('plusSheet').classList.add('open'); document.getElementById('backdrop').classList.add('open'); }
+    }
+    function closeAll() {
+      ['drawer', 'plusSheet', 'backdrop'].forEach(id => document.getElementById(id).classList.remove('open'));
+    }
+    function toggleSub(id) { document.getElementById(id).classList.toggle('open'); }
+
+    function openApp(app) {
+      const map = {
+        youtube: 'https://www.youtube.com',
+        tiktok: 'https://www.tiktok.com',
+        facebook: 'https://www.facebook.com',
+        whatsapp: 'https://wa.me/'
+      };
+      const url = map[app];
+      if (!url) return false;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return true;
+    }
+
+    function isBirthdayQuery(text) {
+      const t = text.toLowerCase();
+      return (
+        t.includes('උපන්දින') ||
+        t.includes('උපන් දින') ||
+        t.includes('birthday') ||
+        t.includes('bday') ||
+        t.includes('date of birth') ||
+        t.includes('launch') ||
+        (t.includes('හැදුවේ') && (t.includes('කවදා') || t.includes('දින')))
+      );
+    }
+
+    function isSadMessage(text) {
+      const t = text.toLowerCase();
+      return [
+        'දුක', 'පාළු', 'අවුල්', 'මහන්සි', 'හිත රිද', 'අඬ', 'ඇඬ', 'බය',
+        'depressed', 'sad', 'lonely', 'hurt', 'cry', 'tired', 'stress', 'anxious'
+      ].some(k => t.includes(k));
+    }
+
+    function handleLocalCommands(raw) {
+      const q = raw.toLowerCase();
+      if (isBirthdayQuery(raw)) {
+        return pushLocalReply(raw, BIRTHDAY_REPLY);
+      }
+      if (q.includes('නත්තල් සුබ') || q.includes('xmas wish')) {
+        return pushLocalReply(raw, XMAS_WISH);
+      }
+      if (q.includes('youtube') || q.includes('යූටියුබ්')) {
+        openApp('youtube');
+        return pushLocalReply(raw, 'YouTube විවෘත කළා.');
+      }
+      if (q.includes('tiktok') || q.includes('ටික්ටොක්')) {
+        openApp('tiktok');
+        return pushLocalReply(raw, 'TikTok විවෘත කළා.');
+      }
+      if (q.includes('facebook') || q.includes('ෆේස්බුක්') || q.includes('fb') || q.includes('ඉබ්බි')) {
+        openApp('facebook');
+        return pushLocalReply(raw, 'Facebook විවෘත කළා.');
+      }
+      if (q.includes('whatsapp') || q.includes('වට්ස්ඇප්') || q.includes('වට්සැප්')) {
+        openApp('whatsapp');
+        return pushLocalReply(raw, 'WhatsApp විවෘත කළා.');
+      }
+      if (raw.includes('වෙලාව')) return pushLocalReply(raw, 'දැන් වෙලාව: ' + new Date().toLocaleTimeString('si-LK'));
+      if (raw.includes('දිනය')) return pushLocalReply(raw, 'අද දිනය: ' + new Date().toLocaleDateString('si-LK'));
+
+      const memMatch = raw.match(/(?:මතක\s*තියාගන්න|මතක\s*තියාගනින්|remember)\s*[:\-]?\s*(.+)/i);
+      if (memMatch && memMatch[1]) {
+        const item = memMatch[1].trim();
+        state.memories.unshift(item);
+        state.memories = state.memories.slice(0, 50);
+        saveState();
+        renderMemories();
+        return pushLocalReply(raw, `මතක තියාගත්තා: "${item}"`);
+      }
+
+      if (raw.includes('මොනවද මතක') || raw.includes('මතක තියෙන ඒවා')) {
+        const list = state.memories.length ? state.memories.map((m, i) => `${i + 1}. ${m}`).join('\n') : 'මතකයේ මොකුත් නෑ.';
+        return pushLocalReply(raw, list);
+      }
+      return false;
+    }
+
+    function isCreatorChallenge(text) {
+      const t = text.toLowerCase();
+      const mentionsCreator = t.includes('නිර්මාතෘ') || t.includes('හැදුවේ') || t.includes('අයිති') || t.includes('creator') || t.includes('owner');
+      const challenges = t.includes('වෙන') || t.includes('කවුරුත්') || t.includes('google') || t.includes('ගූගල්') || t.includes('නෙමේ') || t.includes('නෙවෙයි') || t.includes('බොරු') || t.includes('මම හැදුවේ');
+      return mentionsCreator && challenges;
+    }
+
+    function addMemoryManual() {
+      const inp = document.getElementById('memInput');
+      const t = inp.value.trim();
+      if (!t) return;
+      state.memories.unshift(t);
+      state.memories = state.memories.slice(0, 50);
+      inp.value = '';
+      saveState();
+      renderMemories();
+    }
+
+    function renderMemories() {
+      const el = document.getElementById('memList');
+      if (!el) return;
+      el.innerHTML = '';
+      state.memories.forEach((m, i) => {
+        const row = document.createElement('div');
+        row.className = 'note-row';
+        row.innerHTML = `<span>${m}</span><button class="btn-dark" onclick="delMemory(${i})">✕</button>`;
+        el.appendChild(row);
+      });
+    }
+
+    function delMemory(i) {
+      state.memories.splice(i, 1);
+      saveState();
+      renderMemories();
+    }
+
+    function renderDrawer() {
+      const list = document.getElementById('chatHistoryList');
+      list.innerHTML = '';
+      Object.entries(state.chats).reverse().forEach(([id, chat]) => {
+        const card = document.createElement('div');
+        card.className = 'chat-hist-card' + (id === state.activeChatId ? ' active' : '');
+        const btn = document.createElement('button');
+        btn.className = 'chat-hist-title';
+        btn.textContent = chat.title || 'චැට්';
+        btn.onclick = () => { state.activeChatId = id; saveState(); renderChat(); closeAll(); };
+        const del = document.createElement('button');
+        del.className = 'del-chat-btn';
+        del.textContent = '🗑';
+        del.onclick = () => { delete state.chats[id]; saveState(); renderDrawer(); renderChat(); };
+        card.append(btn, del);
+        list.appendChild(card);
+      });
+    }
+
+    function newChat() {
+      const id = 'chat_' + Date.now();
+      state.chats[id] = { title: 'අලුත් චැට් එක', messages: [] };
+      state.activeChatId = id;
+      saveState();
+      renderChat();
+    }
+
+    function clearAllChats() { state.chats = {}; newChat(); renderDrawer(); }
+
+    function renderChat() {
+      const box = document.getElementById('chatBox');
+      const chat = currentChat();
+      box.innerHTML = '';
+      if (!chat.messages.length) {
+        box.innerHTML = `
+          <div class="welcome">
+            <div class="sparkle">${state.xmasMode !== false ? '🎄' : '✦'}</div>
+            <div class="welcome-title">ආයුබෝවන්</div>
+            <div class="quick-chips">
+              <button class="q-chip" onclick="sendPrompt('නත්තල් සුබ පැතුමක් දෙන්න')">🎄 Xmas Wish</button>
+              <button class="q-chip" onclick="sendPrompt('YouTube open කරන්න')">▶️ YouTube</button>
+              <button class="q-chip" onclick="sendPrompt('WhatsApp open කරන්න')">💬 WhatsApp</button>
+            </div>
+          </div>`;
+        return;
+      }
+      chat.messages.forEach(m => {
+        const div = document.createElement('div');
+        div.className = m.role === 'user' ? 'user' : 'bot';
+        if (m.image) {
+          const img = document.createElement('img');
+          img.src = m.image;
+          div.appendChild(img);
+        }
+        const txt = document.createElement('div');
+        txt.textContent = m.text;
+        div.appendChild(txt);
+        if (m.role === 'bot') {
+          const acts = document.createElement('div');
+          acts.className = 'msg-actions';
+          const copyBtn = document.createElement('button');
+          copyBtn.className = 'mini-act';
+          copyBtn.textContent = 'Copy';
+          copyBtn.onclick = () => {
+            navigator.clipboard?.writeText(m.text).catch(() => {});
+            showToast('Copied!');
+          };
+          const speakBtn = document.createElement('button');
+          speakBtn.className = 'mini-act';
+          speakBtn.textContent = '🔊 Speak';
+          speakBtn.onclick = () => speak(m.text);
+          acts.append(copyBtn, speakBtn);
+          div.appendChild(acts);
+        }
+        box.appendChild(div);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const clean = text.replace(/https?:\/\/\S+/g, '').slice(0, 420).trim();
+      if (!clean) return;
+      const u = new SpeechSynthesisUtterance(clean);
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const siVoice = voices.find(v => (v.lang || '').toLowerCase().startsWith('si'));
+      if (siVoice) u.voice = siVoice;
+      u.lang = siVoice ? siVoice.lang : 'si-LK';
+      window.speechSynthesis.speak(u);
+    }
+
+    function stopAll() {
+      voiceReplyPending = false;
+      if (abortCtrl) abortCtrl.abort();
+      if (recognition) {
+        try { recognition.stop(); } catch {}
+      }
+      isListening = false;
+      syncMicUI();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('stopBtn').classList.remove('show');
+      setStatus('නතර කළා');
+    }
+
+    function pushLocalReply(userText, botText) {
+      const chat = currentChat();
+      if (chat.messages.length === 0) chat.title = userText.slice(0, 28);
+      chat.messages.push({ role: 'user', text: userText });
+      chat.messages.push({ role: 'bot', text: botText });
+      saveState();
+      renderChat();
+      if (voiceReplyPending) {
+        voiceReplyPending = false;
+        speak(botText);
+      }
+    }
+
+    function sendText() {
+      const input = document.getElementById('textInput');
+      const text = input.value.trim();
+      if (!text && !pendingImg) return;
+      input.value = '';
+      sendPrompt(text || 'මේ ෆොටෝ එක විස්තර කරන්න');
+    }
+
+    async function sendPrompt(text) {
+      if (!pendingImg && handleLocalCommands(text)) return;
+
+      const chat = currentChat();
+      if (chat.messages.length === 0) chat.title = text.slice(0, 28);
+      const imgData = pendingImg;
+      clearImage();
+
+      chat.messages.push({ role: 'user', text, image: imgData });
+      saveState();
+      renderChat();
+
+      abortCtrl = new AbortController();
+      document.getElementById('stopBtn').classList.add('show');
+      setStatus('සෙනිකව එනවා...');
+
+      const history = chat.messages.slice(-12).map(m => {
+        const parts = [{ text: m.text }];
+        if (m.image && m.image.startsWith('data:')) {
+          const [meta, b64] = m.image.split(',');
+          const mime = meta.match(/data:(.*);base64/)?.[1] || 'image/jpeg';
+          parts.push({ inline_data: { mime_type: mime, data: b64 } });
+        }
+        return { role: m.role === 'user' ? 'user' : 'model', parts };
+      });
+
+      const memoryBlock = state.memories.length
+        ? `සේව් කළ මතකයන්: ${state.memories.slice(0, 20).join(' | ')}.`
+        : '';
+      const angerBlock = isCreatorChallenge(text)
+        ? 'මෙම මැසේජ් එක නිර්මාතෘ අයිතියට අභියෝග කරයි. තදින් කේන්තියෙන් ප්‍රතික්ෂේප කර ඉමේෂ් සර් එකම නිර්මාතෘ බව කියන්න.'
+        : '';
+      const emotionBlock = isSadMessage(text) ? EMOTION_RULE : '';
+      const styleRule = state.taskStyle === 'task'
+        ? 'පියවරෙන් පියවර කෙටි task list එකක් දෙන්න.'
+        : 'කෙටියෙන් පිළිතුරු දෙන්න.';
+      const sysRule = `${CREATOR_RULE} ${BASE_RULE} ${emotionBlock} ${memoryBlock} ${angerBlock} (${styleRule})`;
+
+      const box = document.getElementById('chatBox');
+      const botDiv = document.createElement('div');
+      botDiv.className = 'bot';
+      const txtEl = document.createElement('div');
+      txtEl.appendChild(createTypingDots());
+      botDiv.appendChild(txtEl);
+      box.appendChild(botDiv);
+      box.scrollTop = box.scrollHeight;
+
+      let fullReply = '';
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:streamGenerateContent?alt=sse&key=${encodeURIComponent(API_KEY)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: abortCtrl.signal,
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: sysRule }] },
+            contents: history,
+            generationConfig: { temperature: isCreatorChallenge(text) ? 0.85 : 0.35 }
+          })
+        });
+
+        if (!res.ok || !res.body) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let firstChunk = true;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            const jsonStr = line.slice(6).trim();
+            if (!jsonStr || jsonStr === '[DONE]') continue;
+            try {
+              const chunk = JSON.parse(jsonStr);
+              const piece = chunk?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+              if (piece) {
+                if (firstChunk) {
+                  txtEl.textContent = '';
+                  firstChunk = false;
+                }
+                fullReply += piece;
+                txtEl.textContent = fullReply;
+                box.scrollTop = box.scrollHeight;
+              }
+            } catch {}
+          }
+        }
+
+        if (!fullReply) fullReply = 'ප්‍රතිචාරයක් නැත.';
+        txtEl.textContent = fullReply;
+        chat.messages.push({ role: 'bot', text: fullReply });
+        saveState();
+        renderChat();
+        if (voiceReplyPending) {
+          voiceReplyPending = false;
+          speak(fullReply);
+        }
+      } catch (e) {
+        const errMsg = e.name === 'AbortError' ? 'නතර කළා.' : ('දෝෂයක්: ' + (e.message || e));
+        txtEl.textContent = errMsg;
+        chat.messages.push({ role: 'bot', text: errMsg });
+        saveState();
+        renderChat();
+        voiceReplyPending = false;
+      } finally {
+        document.getElementById('stopBtn').classList.remove('show');
+        setStatus('සූදානම්');
+      }
+    }
+
+    function toggleVoiceSession() {
+      if (isListening && recognition) {
+        try { recognition.stop(); } catch {}
+        return;
+      }
+      startListening(true);
+    }
+
+    async function ensureMicPermission() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach(t => t.stop());
+        return true;
+      } catch {
+        setStatus('Mic permission ලබා දෙන්න');
+        return false;
+      }
+    }
+
+    async function startListening(shouldSpeakReply = true) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return setStatus('Voice recognition මේ browser එකේ නෑ');
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+      const allowed = await ensureMicPermission();
+      if (!allowed) return;
+
+      try {
+        if (recognition) recognition.abort();
+      } catch {}
+
+      recognition = new SR();
+      recognition.lang = 'si-LK';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      isListening = true;
+      syncMicUI();
+      setStatus('කතා කරන්න... (Voice ON)');
+
+      recognition.onresult = e => {
+        const t = (e.results?.[0]?.[0]?.transcript || '').trim();
+        if (!t) return;
+        document.getElementById('textInput').value = '';
+        voiceReplyPending = shouldSpeakReply;
+        sendPrompt(t);
+      };
+
+      recognition.onerror = e => {
+        isListening = false;
+        syncMicUI();
+        setStatus('Mic දෝෂය: ' + (e.error || 'retry'));
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        syncMicUI();
+        if (!voiceReplyPending) setStatus('සූදානම්');
+      };
+
+      try {
+        recognition.start();
+      } catch {
+        isListening = false;
+        syncMicUI();
+        setStatus('Mic ආරම්භ කරන්න බැරි වුණා');
+      }
+    }
+
+    function handleImage(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        pendingImg = r.result;
+        document.getElementById('imgPreview').src = pendingImg;
+        document.getElementById('imgName').textContent = f.name;
+        document.getElementById('imgPreviewWrap').style.display = 'flex';
+      };
+      r.readAsDataURL(f);
+    }
+
+    function clearImage() {
+      pendingImg = null;
+      document.getElementById('imgPreviewWrap').style.display = 'none';
+      if (document.getElementById('imgInput')) document.getElementById('imgInput').value = '';
+      if (document.getElementById('camInput')) document.getElementById('camInput').value = '';
+    }
+
+    function openEditor(src) {
+      closeAll();
+      const img = new Image();
+      img.onload = () => { editorImg = img; editorRot = 0; resetEditor(); document.getElementById('editorModal').classList.add('open'); };
+      img.src = src || pendingImg || 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    }
+    function openEditorFromPending() { if (pendingImg) openEditor(pendingImg); }
+    function closeEditor() { document.getElementById('editorModal').classList.remove('open'); }
+    function resetEditor() {
+      document.getElementById('brightRange').value = 100;
+      document.getElementById('contrastRange').value = 100;
+      editorRot = 0;
+      renderEditor();
+    }
+    function rotateEditor(deg) { editorRot = (editorRot + deg) % 360; renderEditor(); }
+    function renderEditor() {
+      if (!editorImg) return;
+      const c = document.getElementById('editCanvas');
+      const ctx = c.getContext('2d');
+      const swap = editorRot === 90 || editorRot === 270;
+      c.width = swap ? editorImg.height : editorImg.width;
+      c.height = swap ? editorImg.width : editorImg.height;
+      ctx.save();
+      ctx.filter = `brightness(${document.getElementById('brightRange').value}%) contrast(${document.getElementById('contrastRange').value}%)`;
+      ctx.translate(c.width / 2, c.height / 2);
+      ctx.rotate((editorRot * Math.PI) / 180);
+      ctx.drawImage(editorImg, -editorImg.width / 2, -editorImg.height / 2);
+      ctx.restore();
+    }
+    function applyEditorToChat() {
+      pendingImg = document.getElementById('editCanvas').toDataURL('image/jpeg', 0.9);
+      document.getElementById('imgPreview').src = pendingImg;
+      document.getElementById('imgName').textContent = 'edited.jpg';
+      document.getElementById('imgPreviewWrap').style.display = 'flex';
+      closeEditor();
+    }
+    function downloadEdited() {
+      const a = document.createElement('a');
+      a.href = document.getElementById('editCanvas').toDataURL('image/png');
+      a.download = 'suddha-edit.png';
+      a.click();
+    }
+
+    function addNote() {
+      const inp = document.getElementById('noteInput');
+      const t = inp.value.trim();
+      if (!t) return;
+      state.notes.unshift(t);
+      inp.value = '';
+      saveState();
+      renderNotes();
+    }
+    function renderNotes() {
+      const el = document.getElementById('notesList');
+      el.innerHTML = '';
+      state.notes.forEach((n, i) => {
+        const row = document.createElement('div');
+        row.className = 'note-row';
+        row.innerHTML = `<span>${n}</span><button class="btn-dark" onclick="delNote(${i})">✕</button>`;
+        el.appendChild(row);
+      });
+    }
+    function delNote(i) { state.notes.splice(i, 1); saveState(); renderNotes(); }
+
+    function playLocalAudio(e) {
+      const f = e.target.files?.[0];
+      if (f) document.getElementById('player').src = URL.createObjectURL(f);
+    }
+
+    function initUI() {
+      document.getElementById('topModeLabel').textContent = 'සුද්දා';
+      applyXmasUI();
+      initSnow();
+      setTaskStyle(state.taskStyle || 'chat');
+      syncMicUI();
+      renderMemories();
+      renderNotes();
+      renderChat();
+    }
+
+    initUI();
+  </script>
+</body>
+</html>
